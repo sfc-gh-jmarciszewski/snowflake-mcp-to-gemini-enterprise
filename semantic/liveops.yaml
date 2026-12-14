@@ -1,0 +1,89 @@
+name: LIVEOPS_SV
+description: >
+  Daily live-ops metrics for the three games of the fictional studio Nebula Forge Games,
+  by platform, country and acquisition channel. Aggregated data only (no player-level rows).
+tables:
+  - name: daily_game_metrics
+    description: One row per date, game, platform, country and acquisition channel.
+    base_table:
+      database: NEBULA_DEMO
+      schema: GAMEDATA
+      table: DAILY_GAME_METRICS
+    dimensions:
+      - name: game_title
+        expr: GAME_TITLE
+        data_type: VARCHAR
+        is_enum: true
+        synonyms: ["game", "title"]
+        sample_values: ["Starlane Racers", "Dungeon Bakery", "Orbit Gardens"]
+      - name: platform
+        expr: PLATFORM
+        data_type: VARCHAR
+        is_enum: true
+        sample_values: ["iOS", "Android", "PC", "Console"]
+      - name: country
+        expr: COUNTRY
+        data_type: VARCHAR
+        is_enum: true
+        sample_values: ["US", "GB", "DE", "FR", "BR", "JP", "KR", "CA"]
+      - name: acquisition_channel
+        expr: ACQUISITION_CHANNEL
+        data_type: VARCHAR
+        is_enum: true
+        synonyms: ["channel", "install source", "user acquisition channel"]
+        sample_values: ["organic", "influencer", "paid_social", "app_store_feature"]
+    time_dimensions:
+      - name: metric_date
+        expr: METRIC_DATE
+        data_type: DATE
+        synonyms: ["date", "day"]
+        description: Calendar day. Data runs to 2026-11-30; anchor "last N days" to the max date in the data.
+    facts:
+      - name: dau
+        expr: DAU
+        data_type: NUMBER
+        description: Distinct active players that day in this segment (segments don't overlap, so sum across segments).
+      - name: sessions
+        expr: SESSIONS
+        data_type: NUMBER
+      - name: minutes
+        expr: MINUTES
+        data_type: NUMBER
+      - name: revenue_usd
+        expr: REVENUE_USD
+        data_type: NUMBER
+      - name: new_players_count
+        expr: NEW_PLAYER_COUNT
+        data_type: NUMBER
+    metrics:
+      - name: total_revenue
+        expr: SUM(REVENUE_USD)
+        synonyms: ["revenue", "sales", "gross bookings"]
+      - name: avg_dau
+        expr: SUM(DAU) / NULLIF(COUNT(DISTINCT METRIC_DATE), 0)
+        synonyms: ["daily active users", "DAU"]
+      - name: total_minutes
+        expr: SUM(MINUTES)
+        synonyms: ["playtime", "minutes played"]
+      - name: new_players
+        expr: SUM(NEW_PLAYER_COUNT)
+        synonyms: ["signups", "installs", "new users"]
+verified_queries:
+  - name: revenue_by_game_last_30_days
+    question: What was revenue by game over the last 30 days of data?
+    use_as_onboarding_question: true
+    sql: |
+      SELECT game_title, SUM(revenue_usd) AS total_revenue
+      FROM __daily_game_metrics
+      WHERE metric_date > (SELECT DATEADD(DAY, -30, MAX(metric_date)) FROM __daily_game_metrics)
+      GROUP BY game_title
+      ORDER BY total_revenue DESC
+  - name: dungeon_bakery_dau_trend
+    question: What is the daily active user trend for Dungeon Bakery over the last 60 days of data?
+    sql: |
+      SELECT metric_date, SUM(dau) AS dau
+      FROM __daily_game_metrics
+      WHERE game_title = 'Dungeon Bakery'
+        AND metric_date > (SELECT DATEADD(DAY, -60, MAX(metric_date)) FROM __daily_game_metrics)
+      GROUP BY metric_date
+      ORDER BY metric_date
