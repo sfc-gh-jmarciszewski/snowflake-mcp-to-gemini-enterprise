@@ -46,7 +46,7 @@ Two more constraints govern custom MCP data stores: `discoveryengine.managed.all
 
 ## 2. Start the trial and create the app (console)
 
-1. In the Google Cloud console, open **Gemini Enterprise** and start the free trial. One seat is enough. Use **Google identity** as the identity provider.
+1. In the Google Cloud console, open **Gemini Enterprise** and start the free trial. Use **Google identity** as the identity provider. The trial comes with a pool of seats (50 in our run, for 30 days); you only need one.
 2. Check that your edition offers **Custom MCP server** data stores.
 3. Assign the license to your own user.
 4. Create an app, for example `nebula-liveops`, in the `global` location (it must match `GE_LOCATION`).
@@ -84,7 +84,7 @@ This prints the MCP server URLs, the authorization URL (`https://<host>/oauth/au
    Use **hyphens** in the host. Underscores in the account name break MCP connections.
 5. Click **Verify authentication**. A Snowflake sign-in window opens: sign in as `GEMINI_MCP_USER` and approve.
 6. Optionally add an **MCP server description**, for example "Nebula Forge Games live-ops tools: game KPIs, top store items and retention by platform."
-7. Name the data store (for example `snowflake-tools`) and click **Create**.
+7. Name the data store (for example `snowflake-tools`) and click **Create**. Gemini adds a suffix: the connector gets its own collection, `snowflake-tools-mcp_<id>`, and its data store is `snowflake-tools-mcp_<id>_mcp_data`.
 8. Wait until the status changes from **Creating** to **Active**.
 
 `sql/08_oauth.sql` already sets the Gemini redirect URI, `https://vertexaisearch.cloud.google.com/oauth-redirect`, on the `GEMINI_OAUTH` integration.
@@ -102,7 +102,18 @@ Check from the CLI:
 scripts/gcp/status.sh
 ```
 
-Expect the app and one entry per MCP data store, each with `connector: source=custom_mcp` and an active state.
+Expect output like this (`--raw` also prints each connector's enabled tools):
+
+```
+== Gemini Enterprise: licenses
+   free_trial_gemini: SUBSCRIPTION_TIER_SEARCH_AND_ASSISTANT ACTIVE seats=50 ...
+   <you@example.com>: ASSIGNED
+== Gemini Enterprise: apps
+   nebula-liveops  "nebula-liveops"  SOLUTION_TYPE_SEARCH APP_TYPE_INTRANET  data stores: snowflake-tools-mcp_<id>_mcp_data
+== Gemini Enterprise: data stores and connectors
+   snowflake-tools-mcp_<id>_mcp_data  "mcp_data"  collection="default_collection"
+     connector: source=custom_mcp state=ACTIVE actions=ACTIVE
+```
 
 ## 5. Test prompts
 
@@ -134,6 +145,6 @@ Recorded results are in [testing.md](testing.md).
    scripts/gcp/teardown.sh --dry-run    # shows what would be removed
    scripts/gcp/teardown.sh              # asks before deleting
    ```
-   The script deletes apps before data stores, because a data store can't be deleted while an app uses it. If the API refuses to delete an MCP data store, the script prints where to delete it in the console.
+   The script deletes the apps first, because a data store can't be deleted while an app uses it. Then it deletes each MCP connector's collection, then any data stores that are left. If the API refuses to delete a connector, the script prints where to delete it in the console.
 2. End the Gemini Enterprise trial in the console. If you don't need the project any more, run `scripts/gcp/teardown.sh --delete-project` instead of step 1. It asks you to type the project ID, and you can recover the project for 30 days.
 3. On the Snowflake side: `uv run demo teardown`.
