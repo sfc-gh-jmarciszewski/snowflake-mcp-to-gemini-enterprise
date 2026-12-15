@@ -38,7 +38,8 @@ Source: [`docs/architecture.excalidraw`](docs/architecture.excalidraw) (open at 
 | Python 3.11+ and [uv](https://docs.astral.sh/uv/) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | A Snowflake account (a [trial](https://signup.snowflake.com/) is fine) with `ACCOUNTADMIN` | |
 | A connection in `~/.snowflake/connections.toml` | `snow connection add`, or edit the file |
-| A Google Cloud project with Gemini Enterprise (for the Google half) | see [docs/gemini-setup.md](docs/gemini-setup.md) |
+| A Google Cloud project with billing, inside an organization (for the Google half) | see [docs/gemini-setup.md](docs/gemini-setup.md) |
+| [gcloud CLI](https://cloud.google.com/sdk/docs/install), `jq`, `curl` (for the Google half) | `gcloud auth login`; `brew install jq` |
 
 ## Quickstart (Snowflake side)
 
@@ -69,9 +70,32 @@ Expected `demo smoke` excerpt (shortened):
 == AGENT_MCP    tools: ['live-ops-copilot', ...]    -> "Fix Starlane Racers first ..."
 ```
 
-Then connect Gemini: run `uv run demo oauth-info`, and follow [docs/gemini-setup.md](docs/gemini-setup.md).
+`AGENT_MCP` needs a Snowflake account that can run Cortex Agents. On a trial with no payment method, `live-ops-copilot` fails with `Access denied for trial accounts. (code 399504)`. The other two servers still work, and so does the Gemini setup below.
 
 To test the OAuth path from your laptop before Google is involved, set a password for `GEMINI_MCP_USER` and run `uv run demo oauth-smoke`. It runs the same authorization-code flow Gemini uses. While it runs, it temporarily adds a `localhost` redirect URI to the integration.
+
+## Quickstart (Google Cloud side)
+
+Full walkthrough: [docs/gemini-setup.md](docs/gemini-setup.md).
+
+```bash
+# .env: set GCP_PROJECT_ID (everything else is looked up from gcloud)
+scripts/gcp/setup.sh          # APIs, IAM, org policy override for custom MCP, $5 budget alert. Safe to re-run
+
+# Snowflake: ALTER USER GEMINI_MCP_USER SET PASSWORD = '...'  (as ACCOUNTADMIN), then:
+uv run demo oauth-smoke       # same OAuth flow Gemini uses, from localhost
+uv run demo oauth-info --show-secret   # values for the Gemini data store form
+```
+
+In the console: start the Gemini Enterprise trial (1 seat), create an app, add a **Custom MCP server** data store for `TOOLS_MCP`, sign in as `GEMINI_MCP_USER`, then enable its actions. Then:
+
+```bash
+scripts/gcp/status.sh         # licenses, apps, data stores and connector state
+# ask the test prompts in the Gemini Enterprise web app, then:
+uv run demo gemini-calls      # the tool calls Snowflake received from Gemini
+```
+
+Recorded test results: [docs/testing.md](docs/testing.md).
 
 ## CLI
 
@@ -83,7 +107,11 @@ To test the OAuth path from your laptop before Google is involved, set a passwor
 | `demo smoke [--server TOOLS_MCP]` | Calls the MCP servers the way Gemini does |
 | `demo oauth-info [--show-secret]` | Prints the values for the Gemini data store form |
 | `demo oauth-smoke` | Runs the OAuth authorization-code flow from localhost, then `tools/list` |
+| `demo gemini-calls [--user GEMINI_MCP_USER] [--limit 20]` | Lists recent queries by that user: what Gemini actually called |
 | `demo teardown [--yes]` | Drops every Snowflake object the demo created |
+| `scripts/gcp/setup.sh` | Google Cloud: APIs, IAM, org policy override, budget alert. Safe to re-run |
+| `scripts/gcp/status.sh [--raw]` | Google Cloud: read-only report, including Gemini Enterprise licenses, apps and data stores |
+| `scripts/gcp/teardown.sh [--dry-run] [--yes] [--delete-project]` | Google Cloud: removes what `setup.sh` and the console steps created |
 
 ## Repo layout
 
@@ -98,8 +126,9 @@ sql/07_mcp_servers.sql     TOOLS_MCP, ANALYST_MCP, AGENT_MCP
 sql/08_oauth.sql           GEMINI_OAUTH integration, GEMINI_MCP_USER, MCP_SMOKE_USER + network policy
 sql/09_teardown.sql
 src/demo/                  generator, CLI, minimal Streamable HTTP MCP client
+scripts/gcp/               Google Cloud setup, status and teardown (gcloud + REST, settings from .env)
 tests/                     pytest suites
-docs/                      Gemini setup + troubleshooting
+docs/                      Gemini setup, test results, troubleshooting
 ```
 
 ## Cost
@@ -107,15 +136,16 @@ docs/                      Gemini setup + troubleshooting
 | Side | What it costs | Controls |
 | --- | --- | --- |
 | Snowflake | Small. The build, tests and a few dozen agent calls should be well under 2 credits (an estimate; Snowflake lists no MCP-specific charge). Cortex Analyst and Agent calls are billed as Cortex AI usage | XSMALL warehouse, 60 s auto-suspend, resource monitor that suspends at 5 credits/month, SQL (not Python) UDFs and procedure |
-| Google Cloud | Gemini Enterprise is licensed per seat; use the free trial with 1 seat | No Cloud Run, VPC or Agent Gateway needed. Set a budget alert. Delete the project when done |
+| Google Cloud | Gemini Enterprise is licensed per seat; use the free trial with 1 seat | No Cloud Run, VPC or Agent Gateway needed. `setup.sh` creates a $5 budget alert. Delete the project when done |
 
 ## Cleanup
 
 ```bash
-uv run demo teardown
+scripts/gcp/teardown.sh       # Gemini apps + data stores, org policy override, IAM grants, budget (asks first)
+uv run demo teardown          # every Snowflake object
 ```
 
-For the Google side, see the cleanup section of [docs/gemini-setup.md](docs/gemini-setup.md).
+Then end the Gemini Enterprise trial in the console, or shut down the whole project with `scripts/gcp/teardown.sh --delete-project`. Details: the cleanup section of [docs/gemini-setup.md](docs/gemini-setup.md).
 
 ## References
 

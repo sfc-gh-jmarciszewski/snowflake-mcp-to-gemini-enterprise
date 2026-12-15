@@ -142,6 +142,33 @@ def smoke(server: str = typer.Option("ALL", help="TOOLS_MCP | ANALYST_MCP | AGEN
             typer.echo(result_text(c.call(name, args))[:1500])
 
 
+@app.command("gemini-calls")
+def gemini_calls(user: str = typer.Option("GEMINI_MCP_USER", help="Snowflake user whose queries to list"),
+                 limit: int = typer.Option(20, help="Most recent N queries")):
+    """List recent queries run as the Gemini user: server-side proof that Gemini called the tools."""
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", user):
+        raise SystemExit(f"Not a valid Snowflake user name: {user}")
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("USE WAREHOUSE NEBULA_WH")
+            cur.execute(
+                "SELECT TO_CHAR(start_time, 'YYYY-MM-DD HH24:MI:SS TZH:TZM'), execution_status, "
+                "       total_elapsed_time, role_name, REGEXP_REPLACE(query_text, '\\\\s+', ' ') "
+                "FROM TABLE(NEBULA_DEMO.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER("
+                "       USER_NAME => %s, RESULT_LIMIT => %s)) "
+                "ORDER BY start_time DESC", (user.upper(), int(limit)))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        typer.echo(f"No queries by {user.upper()} in the last 7 days.")
+        return
+    typer.echo(f"{'start':<26} {'status':<8} {'ms':>6}  {'role':<15} query")
+    for start, status, ms, role, text in rows:
+        typer.echo(f"{start:<26} {status:<8} {ms:>6}  {role or '':<15} {text[:110]}")
+
+
 class _CallbackHandler(BaseHTTPRequestHandler):
     params: dict = {}
 
