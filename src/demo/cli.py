@@ -187,19 +187,25 @@ def oauth_smoke():
     """Run the same OAuth authorization-code flow Gemini uses, from localhost, then call tools/list.
 
     Temporarily adds a localhost redirect URI to GEMINI_OAUTH and removes it afterwards.
+    Snowflake only accepts a non-TLS (http://) redirect URI while OAUTH_ALLOW_NON_TLS_REDIRECT_URI
+    is TRUE, so that is switched on for the run too, then back off.
     Sign in as GEMINI_MCP_USER when the browser opens.
     """
     host = _host()
     conn = connect()
     try:
-        conn.cursor().execute("ALTER SECURITY INTEGRATION GEMINI_OAUTH SET "
-                              f"OAUTH_ALTERNATE_REDIRECT_URIS = ('{LOCAL_REDIRECT}')")
+        cur = conn.cursor()
+        cur.execute("ALTER SECURITY INTEGRATION GEMINI_OAUTH SET OAUTH_ALLOW_NON_TLS_REDIRECT_URI = TRUE")
+        cur.execute("ALTER SECURITY INTEGRATION GEMINI_OAUTH SET "
+                    f"OAUTH_ALTERNATE_REDIRECT_URIS = ('{LOCAL_REDIRECT}')")
         c = _oauth_client(conn)
         state = secrets.token_urlsafe(16)
         url = f"https://{host}/oauth/authorize?" + urlencode({
             "response_type": "code", "client_id": c["OAUTH_CLIENT_ID"],
             "redirect_uri": LOCAL_REDIRECT, "scope": SCOPE, "state": state})
-        typer.echo("Opening browser; sign in as GEMINI_MCP_USER ...")
+        typer.echo("Opening browser. Sign in as GEMINI_MCP_USER, not your admin user: only it has MCP_CLIENT_ROLE.")
+        typer.echo(f"If the browser fills in another login, open this URL in a private window instead:\n  {url}")
+        typer.echo("Waiting for the callback on localhost:8765 (Ctrl-C to cancel; the integration is restored either way) ...")
         webbrowser.open(url)
         srv = HTTPServer(("localhost", 8765), _CallbackHandler)
         srv.handle_request()
@@ -218,8 +224,18 @@ def oauth_smoke():
         mc.initialize()
         typer.echo(f"tools/list over OAuth: {[t['name'] for t in mc.list_tools()]}")
     finally:
-        conn.cursor().execute("ALTER SECURITY INTEGRATION GEMINI_OAUTH UNSET OAUTH_ALTERNATE_REDIRECT_URIS")
+        _restore_oauth_integration(conn)
         conn.close()
+
+
+def _restore_oauth_integration(conn) -> None:
+    """Remove the localhost redirect and re-require TLS. Warn instead of hiding the original error."""
+    for stmt in ("ALTER SECURITY INTEGRATION GEMINI_OAUTH UNSET OAUTH_ALTERNATE_REDIRECT_URIS",
+                 "ALTER SECURITY INTEGRATION GEMINI_OAUTH SET OAUTH_ALLOW_NON_TLS_REDIRECT_URI = FALSE"):
+        try:
+            conn.cursor().execute(stmt)
+        except Exception as exc:  # noqa: BLE001
+            typer.secho(f"WARNING: cleanup failed, run it as ACCOUNTADMIN: {stmt};  ({exc})", fg="yellow", err=True)
 
 
 @app.command()

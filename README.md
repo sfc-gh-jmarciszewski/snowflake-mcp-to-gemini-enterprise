@@ -72,7 +72,7 @@ Expected `demo smoke` excerpt (shortened):
 
 `AGENT_MCP` needs a Snowflake account that can run Cortex Agents. On a trial with no payment method, `live-ops-copilot` fails with `Access denied for trial accounts. (code 399504)`. The other two servers still work, and so does the Gemini setup below.
 
-To test the OAuth path from your laptop before Google is involved, set a password for `GEMINI_MCP_USER` and run `uv run demo oauth-smoke`. It runs the same authorization-code flow Gemini uses. While it runs, it temporarily adds a `localhost` redirect URI to the integration.
+To test the OAuth path from your laptop before Google is involved, set a password for `GEMINI_MCP_USER` and run `uv run demo oauth-smoke`. It runs the same authorization-code flow Gemini uses. While it runs, it temporarily adds an `http://localhost` redirect URI to the integration. It also sets `OAUTH_ALLOW_NON_TLS_REDIRECT_URI = TRUE`, because Snowflake rejects `http://` redirects otherwise. Both changes are reverted when the command exits, even if it fails.
 
 ## Quickstart (Google Cloud side)
 
@@ -106,7 +106,7 @@ Recorded test results: [docs/testing.md](docs/testing.md).
 | `demo create-pat [--days 7]` | Creates a PAT for `MCP_SMOKE_USER`, restricted to `MCP_CLIENT_ROLE`, and saves it to `.env` |
 | `demo smoke [--server TOOLS_MCP]` | Calls the MCP servers the way Gemini does |
 | `demo oauth-info [--show-secret]` | Prints the values for the Gemini data store form |
-| `demo oauth-smoke` | Runs the OAuth authorization-code flow from localhost, then `tools/list` |
+| `demo oauth-smoke` | Runs the OAuth authorization-code flow from localhost, then `tools/list`. Temporarily allows an `http://localhost` redirect on `GEMINI_OAUTH` |
 | `demo gemini-calls [--user GEMINI_MCP_USER] [--limit 20]` | Lists recent queries by that user: what Gemini actually called |
 | `demo teardown [--yes]` | Drops every Snowflake object the demo created |
 | `scripts/gcp/setup.sh` | Google Cloud: APIs, IAM, org policy override, budget alert. Safe to re-run |
