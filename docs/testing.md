@@ -8,11 +8,11 @@ So far only `TOOLS_MCP` is connected to Gemini. `ANALYST_MCP` and `AGENT_MCP` ar
 | --- | --- | --- |
 | Snowflake objects + data | `uv run demo deploy` | Pass |
 | MCP over PAT | `uv run demo smoke` | `TOOLS_MCP` pass, `ANALYST_MCP` pass, `AGENT_MCP` blocked on trial (code 399504, see below) |
-| Google Cloud setup | `scripts/gcp/setup.sh`, run twice | Pass. First run: 5 changes. Second run: 0 changes |
-| Google Cloud state | `scripts/gcp/status.sh` | Pass, before and after the console steps |
-| Teardown plan | `scripts/gcp/teardown.sh --dry-run` | Pass. It lists the app, the MCP connector collection and data store, the override, both IAM grants and the budget. A real teardown hasn't been run yet |
+| Google Cloud setup | `src/setup_gcp.sh`, run twice | Pass. First run: 5 changes. Second run: 0 changes |
+| Google Cloud state | `src/status_gcp.sh` | Pass, before and after the console steps |
+| Teardown plan | `src/teardown_gcp.sh --dry-run` | Pass. It lists the app, the MCP connector collection and data store, the override, both IAM grants and the budget. A real teardown hasn't been run yet |
 | OAuth | Gemini **Verify authentication** as `GEMINI_MCP_USER` | Pass. The data store was created, and every call runs as `MCP_CLIENT_ROLE` |
-| Gemini data store `snowflake-tools` (`TOOLS_MCP`) | Console + `status.sh --raw` | Pass. Connector `ACTIVE`, actions `ACTIVE`, 3 tools enabled and read-only |
+| Gemini data store `snowflake-tools` (`TOOLS_MCP`) | Console + `status_gcp.sh --raw` | Pass. Connector `ACTIVE`, actions `ACTIVE`, 3 tools enabled and read-only |
 | Gemini prompts, `TOOLS_MCP` | Gemini Enterprise web app + `demo gemini-calls` | Pass for `game-kpis` and `top-store-items` (screenshots below). `retention-by-platform` was called (see query history); its answer wasn't captured |
 | Gemini prompts, `ANALYST_MCP` / `AGENT_MCP` | | _not connected yet_ |
 
@@ -40,7 +40,7 @@ MCP error calling tool live-ops-copilot: Access denied for trial accounts. (code
 
 `AGENT_MCP` lists its tools, but a trial account with no payment method can't run Cortex Agents. Everything below uses `TOOLS_MCP` and `ANALYST_MCP`.
 
-## Google Cloud: `scripts/gcp/setup.sh`
+## Google Cloud: `src/setup_gcp.sh`
 
 First run:
 
@@ -74,7 +74,7 @@ In this run, five of the APIs were already on from an earlier attempt that stopp
 
 Second run: every line is `ok` or `skip`, ending with `== Done: 0 change(s)`.
 
-## Google Cloud: `scripts/gcp/status.sh` (before the console steps)
+## Google Cloud: `src/status_gcp.sh` (before the console steps)
 
 ```
 == Org policy (effective on this project)
@@ -95,7 +95,7 @@ Second run: every line is `ok` or `skip`, ending with `== Done: 0 change(s)`.
 
 `allowedDataSources` and `allowedEgressFqdns` show as enforced, but both have an empty `enforcedProjects`. They only restrict VPC-SC projects, so they don't block this one.
 
-## Google Cloud: `scripts/gcp/status.sh --raw` (after the console steps)
+## Google Cloud: `src/status_gcp.sh --raw` (after the console steps)
 
 ```
 == Gemini Enterprise: licenses
@@ -169,4 +169,4 @@ Every tool call runs as `MCP_CLIENT_ROLE`. The two `ACCOUNTADMIN` rows under eac
 - [ ] `retention-by-platform` and the Orbit Gardens `insufficient_data` prompt: capture the answers
 - [ ] Connect `ANALYST_MCP` as a second data store and run the Analyst prompt
 - [ ] Add a payment method in Snowflake, re-run `uv run demo smoke --server AGENT_MCP`, then connect `AGENT_MCP`
-- [ ] Run `scripts/gcp/teardown.sh` for real and record the output
+- [ ] Run `src/teardown_gcp.sh` for real and record the output

@@ -2,8 +2,8 @@
 # Google Cloud side of the demo: everything that can be scripted before the console steps.
 #   1. enable APIs   2. IAM   3. org policy override for custom MCP   4. budget alert
 # Safe to re-run: each step checks state first and only changes what's missing.
-# Usage: scripts/gcp/setup.sh
-source "$(dirname "$0")/_env.sh"
+# Usage: src/setup_gcp.sh
+source "$(dirname "$0")/gcp_env.sh"
 start_log gcp-setup
 
 bold "Project $GCP_PROJECT_ID (#$GCP_PROJECT_NUMBER), user $GCP_USER, location $GE_LOCATION"
@@ -120,5 +120,5 @@ cat <<EOF
 Next (console, see README.md, Steps 5-8):
   1. Gemini Enterprise: start the trial (1 seat) and create an app in '$GE_LOCATION'
   2. Add a Custom MCP server data store; get the form values with: uv run demo oauth-info --show-secret
-  3. Check it from here with: scripts/gcp/status.sh
+  3. Check it from here with: src/status_gcp.sh
 EOF

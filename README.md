@@ -61,11 +61,11 @@ Source: [`docs/architecture.excalidraw`](docs/architecture.excalidraw) (open at 
   | Step | How |
   | --- | --- |
   | Snowflake objects, data, MCP servers, OAuth integration | `uv run demo deploy` |
-  | Google Cloud APIs, IAM, org policy override, budget alert | `scripts/gcp/setup.sh` |
+  | Google Cloud APIs, IAM, org policy override, budget alert | `src/setup_gcp.sh` |
   | Gemini Enterprise trial, app, MCP data store, actions | Console |
-  | Check the Google Cloud and Gemini state | `scripts/gcp/status.sh` |
+  | Check the Google Cloud and Gemini state | `src/status_gcp.sh` |
   | Prove Gemini called Snowflake | `uv run demo gemini-calls` |
-  | Remove everything | `scripts/gcp/teardown.sh`, `uv run demo teardown`, and the console (trial) |
+  | Remove everything | `src/teardown_gcp.sh`, `uv run demo teardown`, and the console (trial) |
 
 ## Prerequisites
 
@@ -87,10 +87,10 @@ uv run demo deploy && uv run demo create-pat    # Step 2
 uv run demo smoke && uv run pytest
 # Step 3: ALTER USER GEMINI_MCP_USER SET PASSWORD = '...'  (Snowsight, as ACCOUNTADMIN)
 uv run demo oauth-smoke
-scripts/gcp/setup.sh                            # Step 4
+src/setup_gcp.sh                                # Step 4
 # Steps 5-7 in the Google Cloud console. For the MCP form values:
 uv run demo oauth-info --show-secret
-scripts/gcp/status.sh                           # after Steps 5 and 7
+src/status_gcp.sh                               # after Steps 5 and 7
 uv run demo gemini-calls                        # Step 8, after asking Gemini the test prompts
 ```
 
@@ -175,7 +175,7 @@ On a trial account with no payment method, `live-ops-copilot` fails with `Access
 ### Step 4. Google Cloud: run the setup script
 
 ```bash
-scripts/gcp/setup.sh
+src/setup_gcp.sh
 ```
 
 | Step | What it does |
@@ -199,7 +199,7 @@ In the Google Cloud console:
 4. Assign a license to your own user.
 5. [Create an app](https://docs.cloud.google.com/gemini/enterprise/docs/create-app), for example `nebula-liveops`, in the location that matches `GE_LOCATION` (`global` by default).
 
-`scripts/gcp/status.sh` should now list the license and the app.
+`src/status_gcp.sh` should now list the license and the app.
 
 ### Step 6. Gemini Enterprise: connect the Snowflake MCP server
 
@@ -245,7 +245,7 @@ Then follow Google's [set up a custom MCP server data store](https://docs.cloud.
 The tools are annotated `readOnlyHint: true`, so Gemini runs them without asking you to confirm. Check from the CLI:
 
 ```bash
-scripts/gcp/status.sh         # add --raw to also print each connector's enabled tools
+src/status_gcp.sh         # add --raw to also dump each connector's JSON (params reduced to key names)
 ```
 
 ```
@@ -256,8 +256,11 @@ scripts/gcp/status.sh         # add --raw to also print each connector's enabled
    nebula-liveops  "nebula-liveops"  SOLUTION_TYPE_SEARCH APP_TYPE_INTRANET  data stores: snowflake-tools-mcp_<id>_mcp_data
 == Gemini Enterprise: data stores and connectors
    snowflake-tools-mcp_<id>_mcp_data  "mcp_data"  collection="default_collection"
-     connector: source=custom_mcp state=ACTIVE actions=ACTIVE
+   connector snowflake-tools-mcp_<id>: source=custom_mcp state=ACTIVE
+     enabled actions (3): game-kpis, retention-by-platform, top-store-items
 ```
+
+With all three servers connected you get one data store and one connector per server. `AGENT_MCP` shows 4 actions: `live-ops-copilot`, plus `ASYNC_AGENT_RUN_STATUS`, `AGENT_RUN_RESULT` and `ASYNC_AGENT_RUN_CANCEL`, which Snowflake adds for agent runs that take longer than about 45 seconds.
 
 ### Step 8. Test in Gemini
 
@@ -287,12 +290,12 @@ Recorded results, with screenshots: [docs/testing.md](docs/testing.md).
 1. **Google Cloud.** Remove the apps, data stores, org policy override, IAM grants and budget:
 
    ```bash
-   scripts/gcp/teardown.sh --dry-run    # shows what would be removed
-   scripts/gcp/teardown.sh              # asks before deleting
+   src/teardown_gcp.sh --dry-run    # shows what would be removed
+   src/teardown_gcp.sh              # asks before deleting
    ```
 
    The script deletes the apps first, because a data store can't be deleted while an app uses it ([delete an app](https://docs.cloud.google.com/gemini/enterprise/docs/delete-app)). Then it deletes each MCP connector's collection, then any data stores that are left. If the API refuses to delete a connector, the script prints where to delete it in the console.
-2. **Gemini Enterprise trial.** End it in the console ([subscriptions and licenses](https://docs.cloud.google.com/gemini/enterprise/docs/licenses)). If you don't need the project any more, run `scripts/gcp/teardown.sh --delete-project` instead of step 1. It asks you to type the project ID, and you can recover the project for 30 days.
+2. **Gemini Enterprise trial.** End it in the console ([subscriptions and licenses](https://docs.cloud.google.com/gemini/enterprise/docs/licenses)). If you don't need the project any more, run `src/teardown_gcp.sh --delete-project` instead of step 1. It asks you to type the project ID, and you can recover the project for 30 days.
 3. **Snowflake.** Drop every object the demo created:
 
    ```bash
@@ -311,9 +314,9 @@ Recorded results, with screenshots: [docs/testing.md](docs/testing.md).
 | `demo oauth-smoke` | Runs the OAuth authorization-code flow from localhost, then `tools/list`. Temporarily allows an `http://localhost` redirect on `GEMINI_OAUTH` |
 | `demo gemini-calls [--user GEMINI_MCP_USER] [--limit 20]` | Lists recent queries by that user: what Gemini actually called |
 | `demo teardown [--yes]` | Drops every Snowflake object the demo created |
-| `scripts/gcp/setup.sh` | Google Cloud: APIs, IAM, org policy override, budget alert. Safe to re-run |
-| `scripts/gcp/status.sh [--raw]` | Google Cloud: read-only report, including Gemini Enterprise licenses, apps and data stores |
-| `scripts/gcp/teardown.sh [--dry-run] [--yes] [--delete-project]` | Google Cloud: removes what `setup.sh` and the console steps created |
+| `src/setup_gcp.sh` | Google Cloud: APIs, IAM, org policy override, budget alert. Safe to re-run |
+| `src/status_gcp.sh [--raw]` | Google Cloud: read-only report, including Gemini Enterprise licenses, apps and data stores |
+| `src/teardown_gcp.sh [--dry-run] [--yes] [--delete-project]` | Google Cloud: removes what `setup_gcp.sh` and the console steps created |
 
 Prefix the `demo` commands with `uv run`.
 
@@ -329,8 +332,12 @@ sql/06_agent.sql           LIVEOPS_AGENT (tools + Analyst)
 sql/07_mcp_servers.sql     TOOLS_MCP, ANALYST_MCP, AGENT_MCP
 sql/08_oauth.sql           GEMINI_OAUTH integration, GEMINI_MCP_USER, MCP_SMOKE_USER + network policy
 sql/09_teardown.sql
-src/demo/                  generator, CLI, minimal Streamable HTTP MCP client
-scripts/gcp/               Google Cloud setup, status and teardown (gcloud + REST, settings from .env)
+semantic/liveops.yaml      semantic model for Cortex Analyst
+src/demo/                  Python package: generator, `demo` CLI, minimal Streamable HTTP MCP client
+src/setup_gcp.sh           Google Cloud: APIs, IAM, org policy override, budget alert
+src/status_gcp.sh          Google Cloud: read-only report, incl. Gemini Enterprise apps and data stores
+src/teardown_gcp.sh        Google Cloud: removes what setup_gcp.sh and the console steps created
+src/gcp_env.sh             shared settings (read from .env) and helpers for the *_gcp.sh scripts
 tests/                     pytest suites
 docs/testing.md            recorded end-to-end test results and screenshots
 docs/troubleshooting.md    symptoms, causes and fixes
@@ -341,14 +348,14 @@ docs/troubleshooting.md    symptoms, causes and fixes
 | Side | What it costs | Controls |
 | --- | --- | --- |
 | Snowflake | Small. The build, tests and a few dozen agent calls should be well under 2 credits (an estimate; Snowflake lists no MCP-specific charge). Cortex Analyst and Agent calls are billed as Cortex AI usage | XSMALL warehouse, 60 s auto-suspend, [resource monitor](https://docs.snowflake.com/en/user-guide/resource-monitors) that suspends at 5 credits/month, SQL (not Python) UDFs and procedure |
-| Google Cloud | Gemini Enterprise is licensed per seat ([pricing](https://cloud.google.com/gemini-enterprise/pricing)). The 30-day free trial covers this demo | No Cloud Run, VPC or Agent Gateway needed. `setup.sh` creates a $5 [budget alert](https://docs.cloud.google.com/billing/docs/how-to/budgets). Delete the project when done |
+| Google Cloud | Gemini Enterprise is licensed per seat ([pricing](https://cloud.google.com/gemini-enterprise/pricing)). The 30-day free trial covers this demo | No Cloud Run, VPC or Agent Gateway needed. `setup_gcp.sh` creates a $5 [budget alert](https://docs.cloud.google.com/billing/docs/how-to/budgets). Delete the project when done |
 
 ## Troubleshooting
 
 See [docs/troubleshooting.md](docs/troubleshooting.md). The most common problems:
 
 - **"The role MCP_CLIENT_ROLE requested is an invalid role"** at sign-in: you signed in as your admin user. Sign in as `GEMINI_MCP_USER`.
-- **Creating the MCP data store is blocked by an org policy:** run `scripts/gcp/setup.sh`, wait a minute and retry.
+- **Creating the MCP data store is blocked by an org policy:** run `src/setup_gcp.sh`, wait a minute and retry.
 - **`Access denied for trial accounts. (code 399504)`** from `live-ops-copilot`: add a payment method in Snowflake, or skip `AGENT_MCP`.
 - **Gemini can't connect (503), or `invalid_client`:** check that `SNOWFLAKE_HOST` uses hyphens, and that no account-level network policy blocks Google.
 
@@ -370,7 +377,7 @@ See [docs/troubleshooting.md](docs/troubleshooting.md). The most common problems
 - [Subscriptions and licenses](https://docs.cloud.google.com/gemini/enterprise/docs/licenses), [identity provider](https://docs.cloud.google.com/gemini/enterprise/docs/configure-identity-provider), [create an app](https://docs.cloud.google.com/gemini/enterprise/docs/create-app), [delete an app](https://docs.cloud.google.com/gemini/enterprise/docs/delete-app), [locations](https://docs.cloud.google.com/gemini/enterprise/docs/locations)
 - [Connectors and data stores](https://docs.cloud.google.com/gemini/enterprise/docs/connectors/introduction-to-connectors-and-data-stores), [set up a custom MCP server data store](https://docs.cloud.google.com/gemini/enterprise/docs/connectors/custom-mcp-server/set-up-custom-mcp-server)
 - [Override the org policy for custom MCP data stores](https://docs.cloud.google.com/gemini/enterprise/docs/connectors/custom-mcp-server/override-constraint-for-custom-mcp-data-stores), [allowed egress FQDNs](https://docs.cloud.google.com/gemini/enterprise/docs/connectors/configure-allowed-egress-fqdns), [allowed data sources](https://docs.cloud.google.com/gemini/enterprise/docs/connectors/configure-allowed-data-sources)
-- [Discovery Engine API reference](https://docs.cloud.google.com/gemini/enterprise/docs/reference/rest) (used by `status.sh` and `teardown.sh`), [Discovery Engine IAM roles](https://docs.cloud.google.com/iam/docs/roles-permissions/discoveryengine)
+- [Discovery Engine API reference](https://docs.cloud.google.com/gemini/enterprise/docs/reference/rest) (used by `status_gcp.sh` and `teardown_gcp.sh`), [Discovery Engine IAM roles](https://docs.cloud.google.com/iam/docs/roles-permissions/discoveryengine)
 - [Organization Policy overview](https://docs.cloud.google.com/organization-policy/overview), [`gcloud org-policies set-policy`](https://docs.cloud.google.com/sdk/gcloud/reference/org-policies/set-policy)
 - [Budgets and budget alerts](https://docs.cloud.google.com/billing/docs/how-to/budgets), [`gcloud billing budgets create`](https://docs.cloud.google.com/sdk/gcloud/reference/billing/budgets/create), [enable billing for a project](https://docs.cloud.google.com/billing/docs/how-to/modify-project)
 - [Install the gcloud CLI](https://docs.cloud.google.com/sdk/docs/install-sdk)

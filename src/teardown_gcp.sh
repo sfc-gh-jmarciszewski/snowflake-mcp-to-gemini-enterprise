@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Undo the Google Cloud side, in reverse order:
 #   1. Gemini Enterprise apps, then their data stores / MCP connectors (REST)
-#   2. project-level org policy overrides   3. IAM grants from setup.sh   4. budget
+#   2. project-level org policy overrides   3. IAM grants from setup_gcp.sh   4. budget
 #   5. optionally (--delete-project) shut down the whole project
 # The Gemini Enterprise trial/subscription itself is ended in the console (see README.md, Cleanup).
-# Usage: scripts/gcp/teardown.sh [--dry-run] [--yes] [--delete-project]
-source "$(dirname "$0")/_env.sh"
+# Usage: src/teardown_gcp.sh [--dry-run] [--yes] [--delete-project]
+source "$(dirname "$0")/gcp_env.sh"
 
 DRY=false YES=false DELETE_PROJECT=false
 for a in "$@"; do
@@ -60,7 +60,7 @@ echo "Will remove:"
 echo "  apps:                  " ${engines:-none}
 echo "  data stores:           " ${default_ds:-none}
 echo "  MCP connector colls:   " ${connector_colls:-none}
-echo "  org policy overrides on the project, IAM grants from setup.sh, budget '$BUDGET_NAME'"
+echo "  org policy overrides on the project, IAM grants from setup_gcp.sh, budget '$BUDGET_NAME'"
 if ! $DRY && ! $YES; then confirm "Proceed?" || exit 1; fi
 
 step "1. Gemini Enterprise apps and data stores"
@@ -92,7 +92,7 @@ for c in "$MCP_CONSTRAINT" "$SOURCES_CONSTRAINT" "$EGRESS_CONSTRAINT"; do
   fi
 done
 
-step "3. IAM grants from setup.sh"
+step "3. IAM grants from setup_gcp.sh"
 # Org policy admin goes last in this step: it was needed for step 2.
 if has_role projects "$GCP_PROJECT_ID" roles/discoveryengine.editor; then
   do_it "roles/discoveryengine.editor removed (project)" gcloud projects remove-iam-policy-binding \

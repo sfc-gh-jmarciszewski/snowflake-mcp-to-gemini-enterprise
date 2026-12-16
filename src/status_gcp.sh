@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Read-only report of the Google Cloud side: APIs, IAM, org policy, budget, and the
 # Gemini Enterprise licenses, apps and data stores (with their state).
-# Usage: scripts/gcp/status.sh [--raw]   (--raw also dumps connector JSON, params reduced to keys)
-source "$(dirname "$0")/_env.sh"
+# Usage: src/status_gcp.sh [--raw]   (--raw also dumps connector JSON, params reduced to keys)
+source "$(dirname "$0")/gcp_env.sh"
 start_log gcp-status
 RAW=false; [[ ${1:-} == --raw ]] && RAW=true
 
@@ -65,9 +65,14 @@ for c in $collections; do
   ds=$(ge_api GET "collections/$c/dataStores")
   show "$ds" '(.dataStores // [])[] | "   \(.name | split("/") | last)  \"\(.displayName)\"  collection=\"'"$c"'\""' | grep . && found=true
   [[ $c == default_collection ]] && continue
+  # One collection per MCP connector. Enabled actions come from bapConfig: actionState isn't
+  # always filled in, even when the actions are enabled.
   conn=$(ge_api GET "collections/$c/dataConnector")
-  show "$conn" '"     connector: source=\(.dataSource // "?") state=\(.state // "?") actions=\(.actionState // .actionConfig.isActionConfigured // "?")" +
-    (if (.errors // []) | length > 0 then "  errors: \([.errors[].message] | join("; "))" else "" end)'
+  show "$conn" '"   connector \("'"$c"'"): source=\(.dataSource // "?") state=\(.state // "?")" +
+    (if (.errors // []) | length > 0 then "  errors: \([.errors[].message] | join("; "))" else "" end) +
+    "\n     enabled actions (\(.bapConfig.enabledActions // [] | length)): " +
+    (.bapConfig.enabledActions // [] | if length > 0 then join(", ") else "none (Actions > Reload custom actions > Enable actions)" end)' \
+    && found=true
   if $RAW; then
     jq '(.params // {}) |= keys | (.actionConfig.actionParams // {}) |= keys' <<<"$conn"
   fi

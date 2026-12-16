@@ -1,10 +1,10 @@
-# Shared helpers for scripts/gcp/*.sh. Source it; don't run it.
+# Shared helpers for src/*_gcp.sh. Source it; don't run it.
 # Reads settings from .env (see .env.example). Values already exported in the shell win.
 # shellcheck shell=bash
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 load_env() {
   local f="$ROOT/.env" key val
