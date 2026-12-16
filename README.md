@@ -141,7 +141,7 @@ Expected `demo smoke` excerpt (shortened):
 -- retention-by-platform({'game_title': 'Orbit Gardens', 'signup_after': '2026-06-01'})
 {"platforms":[..., {"platform":"Console","insufficient_data":true,"d7_retention_pct":null,...}, ...]}
 == ANALYST_MCP  tools: ['liveops-analyst']          -> returns a SQL statement
-== AGENT_MCP    tools: ['live-ops-copilot', ...]    -> "Fix Starlane Racers first ..."
+== AGENT_MCP    tools: ['live-ops-copilot', ...]    -> "Fix Starlane Racers this week, starting with Android retention." ...
 ```
 
 On a trial account with no payment method, `live-ops-copilot` fails with `Access denied for trial accounts. (code 399504)`, and `tests/test_mcp.py::test_agent_server` fails with it. The other two servers still work, and so does the rest of this guide. After you add a payment method, re-check with `uv run demo smoke --server AGENT_MCP`.

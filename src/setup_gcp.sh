@@ -118,7 +118,7 @@ fi
 step "Done: $CHANGES change(s)"
 cat <<EOF
 Next (console, see README.md, Steps 5-8):
-  1. Gemini Enterprise: start the trial (1 seat) and create an app in '$GE_LOCATION'
+  1. Gemini Enterprise: start the trial, assign yourself a license, and create an app in '$GE_LOCATION'
   2. Add a Custom MCP server data store; get the form values with: uv run demo oauth-info --show-secret
   3. Check it from here with: src/status_gcp.sh
 EOF
