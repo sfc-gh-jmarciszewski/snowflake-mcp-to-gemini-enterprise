@@ -248,7 +248,7 @@ def teardown(yes: bool = typer.Option(False, "--yes", help="Skip the confirmatio
         run_sql_file(conn, "09_teardown.sql")
     finally:
         conn.close()
-    typer.echo("Snowflake objects removed. See docs/gemini-setup.md for GCP cleanup.")
+    typer.echo("Snowflake objects removed. For the Google Cloud side, see Cleanup in README.md.")
 
 
 if __name__ == "__main__":

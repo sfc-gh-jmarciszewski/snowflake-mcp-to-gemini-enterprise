@@ -3,7 +3,7 @@
 #   1. Gemini Enterprise apps, then their data stores / MCP connectors (REST)
 #   2. project-level org policy overrides   3. IAM grants from setup.sh   4. budget
 #   5. optionally (--delete-project) shut down the whole project
-# The Gemini Enterprise trial/subscription itself is ended in the console (see docs/gemini-setup.md).
+# The Gemini Enterprise trial/subscription itself is ended in the console (see README.md, Cleanup).
 # Usage: scripts/gcp/teardown.sh [--dry-run] [--yes] [--delete-project]
 source "$(dirname "$0")/_env.sh"
 
@@ -133,5 +133,5 @@ if $DELETE_PROJECT; then
 fi
 
 step "Done"
-echo "Still manual: end the Gemini Enterprise trial in the console (see docs/gemini-setup.md, Cleanup)."
+echo "Still manual: end the Gemini Enterprise trial in the console (see README.md, Cleanup)."
 echo "Snowflake side: uv run demo teardown"
