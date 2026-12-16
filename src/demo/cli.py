@@ -142,6 +142,33 @@ def smoke(server: str = typer.Option("ALL", help="TOOLS_MCP | ANALYST_MCP | AGEN
             typer.echo(result_text(c.call(name, args))[:1500])
 
 
+@app.command("gemini-calls")
+def gemini_calls(user: str = typer.Option("GEMINI_MCP_USER", help="Snowflake user whose queries to list"),
+                 limit: int = typer.Option(20, help="Most recent N queries")):
+    """List recent queries run as the Gemini user: server-side proof that Gemini called the tools."""
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", user):
+        raise SystemExit(f"Not a valid Snowflake user name: {user}")
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("USE WAREHOUSE NEBULA_WH")
+            cur.execute(
+                "SELECT TO_CHAR(start_time, 'YYYY-MM-DD HH24:MI:SS TZH:TZM'), execution_status, "
+                "       total_elapsed_time, role_name, REGEXP_REPLACE(query_text, '\\\\s+', ' ') "
+                "FROM TABLE(NEBULA_DEMO.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER("
+                "       USER_NAME => %s, RESULT_LIMIT => %s)) "
+                "ORDER BY start_time DESC", (user.upper(), int(limit)))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        typer.echo(f"No queries by {user.upper()} in the last 7 days.")
+        return
+    typer.echo(f"{'start':<26} {'status':<8} {'ms':>6}  {'role':<15} query")
+    for start, status, ms, role, text in rows:
+        typer.echo(f"{start:<26} {status:<8} {ms:>6}  {role or '':<15} {text[:110]}")
+
+
 class _CallbackHandler(BaseHTTPRequestHandler):
     params: dict = {}
 
@@ -160,19 +187,25 @@ def oauth_smoke():
     """Run the same OAuth authorization-code flow Gemini uses, from localhost, then call tools/list.
 
     Temporarily adds a localhost redirect URI to GEMINI_OAUTH and removes it afterwards.
+    Snowflake only accepts a non-TLS (http://) redirect URI while OAUTH_ALLOW_NON_TLS_REDIRECT_URI
+    is TRUE, so that is switched on for the run too, then back off.
     Sign in as GEMINI_MCP_USER when the browser opens.
     """
     host = _host()
     conn = connect()
     try:
-        conn.cursor().execute("ALTER SECURITY INTEGRATION GEMINI_OAUTH SET "
-                              f"OAUTH_ALTERNATE_REDIRECT_URIS = ('{LOCAL_REDIRECT}')")
+        cur = conn.cursor()
+        cur.execute("ALTER SECURITY INTEGRATION GEMINI_OAUTH SET OAUTH_ALLOW_NON_TLS_REDIRECT_URI = TRUE")
+        cur.execute("ALTER SECURITY INTEGRATION GEMINI_OAUTH SET "
+                    f"OAUTH_ALTERNATE_REDIRECT_URIS = ('{LOCAL_REDIRECT}')")
         c = _oauth_client(conn)
         state = secrets.token_urlsafe(16)
         url = f"https://{host}/oauth/authorize?" + urlencode({
             "response_type": "code", "client_id": c["OAUTH_CLIENT_ID"],
             "redirect_uri": LOCAL_REDIRECT, "scope": SCOPE, "state": state})
-        typer.echo("Opening browser; sign in as GEMINI_MCP_USER ...")
+        typer.echo("Opening browser. Sign in as GEMINI_MCP_USER, not your admin user: only it has MCP_CLIENT_ROLE.")
+        typer.echo(f"If the browser fills in another login, open this URL in a private window instead:\n  {url}")
+        typer.echo("Waiting for the callback on localhost:8765 (Ctrl-C to cancel; the integration is restored either way) ...")
         webbrowser.open(url)
         srv = HTTPServer(("localhost", 8765), _CallbackHandler)
         srv.handle_request()
@@ -191,8 +224,18 @@ def oauth_smoke():
         mc.initialize()
         typer.echo(f"tools/list over OAuth: {[t['name'] for t in mc.list_tools()]}")
     finally:
-        conn.cursor().execute("ALTER SECURITY INTEGRATION GEMINI_OAUTH UNSET OAUTH_ALTERNATE_REDIRECT_URIS")
+        _restore_oauth_integration(conn)
         conn.close()
+
+
+def _restore_oauth_integration(conn) -> None:
+    """Remove the localhost redirect and re-require TLS. Warn instead of hiding the original error."""
+    for stmt in ("ALTER SECURITY INTEGRATION GEMINI_OAUTH UNSET OAUTH_ALTERNATE_REDIRECT_URIS",
+                 "ALTER SECURITY INTEGRATION GEMINI_OAUTH SET OAUTH_ALLOW_NON_TLS_REDIRECT_URI = FALSE"):
+        try:
+            conn.cursor().execute(stmt)
+        except Exception as exc:  # noqa: BLE001
+            typer.secho(f"WARNING: cleanup failed, run it as ACCOUNTADMIN: {stmt};  ({exc})", fg="yellow", err=True)
 
 
 @app.command()
@@ -205,7 +248,7 @@ def teardown(yes: bool = typer.Option(False, "--yes", help="Skip the confirmatio
         run_sql_file(conn, "09_teardown.sql")
     finally:
         conn.close()
-    typer.echo("Snowflake objects removed. See docs/gemini-setup.md for GCP cleanup.")
+    typer.echo("Snowflake objects removed. For the Google Cloud side, see Cleanup in README.md.")
 
 
 if __name__ == "__main__":
